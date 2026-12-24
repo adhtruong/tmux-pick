@@ -33,7 +33,7 @@ Then press `prefix + I` to install.
 
 ```tmux
 set -g @pick-config '~/.config/tmux-pick.toml'
-bind-key u run-shell 'path/to/tmux-pick/tmux-pick'
+bind-key u display-popup -B -EE -w 80% -h 80% 'path/to/tmux-pick/tmux-pick'
 ```
 
 ## Usage
@@ -47,6 +47,10 @@ bind-key u run-shell 'path/to/tmux-pick/tmux-pick'
 3. Select a pattern with fzf (`[TYPE] value` display)
 4. Press Enter to execute the action
 
+### In Rex
+
+Run `tmux-pick` inside a Rex block. To target a different block (e.g. from a popup), set `REX_ORIGIN_SESSION` and `REX_ORIGIN_BLOCK`.
+
 ### Standalone
 
 ```bash
@@ -54,7 +58,7 @@ bind-key u run-shell 'path/to/tmux-pick/tmux-pick'
 echo "Check out https://example.com" | uv run -m tmux_pick extract
 
 # Execute an action (input format: value\ttype)
-echo -e "https://example.com\tURL" | xargs -0 uv run -m tmux_pick execute
+uv run -m tmux_pick execute "$(printf 'https://example.com\turl')"
 ```
 
 ## Configuration
@@ -127,7 +131,7 @@ The bundled `config.default.toml` includes:
 | Pattern | Matches | Action |
 |---------|---------|--------|
 | **URL** | `https?://...` | Open in browser |
-| **FILE** | Absolute/home paths and files with known extensions | Open in editor (sends to pane if shell is zsh, else new window) |
+| **FILE** | Absolute/home paths and files with known extensions | Open in editor (sends to pane if a shell is in the foreground, else new window) |
 | **GIT** | Hex strings 7–40 chars (with negative lookaround to reduce false positives) | `git show` in new window, falls back to `git log --all \| grep` |
 | **IP** | IPv4 addresses, optional `:port` | Copy to clipboard |
 | **AGENT** | `cursor-agent\|claude\|agent --resume <uuid>` | Send to current pane |
@@ -137,7 +141,7 @@ Copy `tmux_pick/config.default.toml` to `~/.config/tmux-pick.toml` and customize
 ## Requirements
 
 - **fzf**: Fuzzy finder for interactive selection
-- **tmux**: For tmux integration
+- **tmux** or **Rex**: Terminal integration (optional; piped stdin also works)
 - **Python 3.14+**: Core logic (uses stdlib `tomllib`)
 - **uv**: Python package manager
 
@@ -155,11 +159,13 @@ tmux-pick/
 ├── tmux_pick/
 │   ├── __init__.py
 │   ├── __main__.py          # CLI entry point
-│   ├── core.py              # All business logic
+│   ├── core.py              # Pattern extraction and action execution
+│   ├── multiplexer.py       # tmux/Rex/standalone backends
 │   └── config.default.toml  # Bundled default config
 ├── bin/
 │   └── pattern_select       # Bash wrapper for uv
 ├── tests/
+│   ├── test_multiplexer.py  # Backend detection and failure handling
 │   └── test_parser.py       # Parameterized tests including shell injection checks
 ├── pick.tmux                # TPM plugin entry
 └── tmux-pick                # Main bash orchestrator + fzf UI

@@ -2,7 +2,24 @@
 # Wrapper script for tmux-pick
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
+# rex.exec (Rex's subprocess runner) spawns with a minimal ambient PATH that
+# doesn't include uv's usual install locations, so
+# `command -v uv` fails there even though it succeeds in a real shell --
+# confirmed live (pattern_select errored with "No such file or directory"
+# under Rex). Try uv's actual locations directly rather than guessing one.
 UV_CMD="uv"
-command -v uv &>/dev/null || UV_CMD="$HOME/.cargo/bin/uv"
+if ! command -v uv &>/dev/null; then
+	for candidate in "$HOME/.local/bin/uv" "$HOME/.cargo/bin/uv" "/opt/homebrew/bin/uv" "/usr/local/bin/uv"; do
+		if [[ -x "$candidate" ]]; then
+			UV_CMD="$candidate"
+			break
+		fi
+	done
+fi
+
+# --directory changes the working directory to the plugin's, so record the
+# caller's. Kept if already set: action commands re-enter this wrapper from
+# the plugin directory.
+export PICK_CWD="${PICK_CWD:-$PWD}"
 
 exec "$UV_CMD" run --directory "$SCRIPT_DIR" -m tmux_pick "$@"

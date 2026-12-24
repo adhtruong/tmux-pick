@@ -49,18 +49,18 @@ fallback = 'xdg-open {value}'
 description = "Open URL in default browser"
 
 [actions.open_editor]
-command = '''_f={value}; _line=$(printf '%s' "$_f" | grep -oE ':[0-9]+$' | tr -d ':'); _path=$(printf '%s' "$_f" | sed 's/:[0-9]*$//'); [ -z "$_line" ] && _line=1; _path=$(eval echo "$_path"); if [ "$(tmux display-message -p "#{pane_current_command}")" = "zsh" ]; then tmux send-keys "${EDITOR:-vim} +${_line} '$_path'" Enter; else tmux new-window -c "#{pane_current_path}" "${EDITOR:-vim} +${_line} '$_path'"; fi'''
-description = "Open in text editor at matched line (send to pane if zsh, else new window)"
+command = '''_f={value}; _line=$(printf '%s' "$_f" | grep -oE ':[0-9]+$' | tr -d ':'); _path=$(printf '%s' "$_f" | sed 's/:[0-9]*$//'); [ -z "$_line" ] && _line=1; _path=$(eval echo "$_path"); "$PATTERN_SELECT" mpx run-or-send "${EDITOR:-vim} +${_line} '$_path'"'''
+description = "Open in text editor at matched line (send to pane if its foreground is an interactive shell, else new window)"
 
 [actions.git_show]
-command = '''tmux new-window -c "#{pane_current_path}" "git show {value} 2>/dev/null || git log --all --oneline | grep {value} || (echo 'Not found in git history' && read)"'''
+command = '''"$PATTERN_SELECT" mpx open-window "$("$PATTERN_SELECT" mpx pane-path)" "git show {value} 2>/dev/null || git log --all --oneline | grep {value} || (echo 'Not found in git history' && read)"'''
 description = "Show git commit details"
 
 [actions.copy_clipboard]
-command = 'printf "%s" {value} | pbcopy && tmux display-message "Copied to clipboard"'
+command = 'printf "%s" {value} | pbcopy && "$PATTERN_SELECT" mpx notify "Copied to clipboard"'
 fallback = 'printf "%s" {value} | wl-copy 2>/dev/null || printf "%s" {value} | xclip -selection clipboard'
 description = "Copy to clipboard (cross-platform)"
 
 [actions.send_to_pane]
-command = '''if [ "$(tmux display-message -p "#{pane_current_command}")" = "zsh" ]; then tmux send-keys {value} Enter; else tmux new-window -c "#{pane_current_path}" {value}; fi'''
-description = "Send command to current pane (send to pane if zsh, else new window)"
+command = '"$PATTERN_SELECT" mpx run-or-send {value}'
+description = "Send command to current pane (send to pane if its foreground is an interactive shell, else new window)"

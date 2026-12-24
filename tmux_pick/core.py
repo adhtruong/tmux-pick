@@ -3,6 +3,7 @@
 import argparse
 import importlib.resources
 import os
+import pathlib
 import re
 import shlex
 import subprocess
@@ -211,6 +212,11 @@ def extract_patterns_from_stdin() -> None:
 
 def execute_action_from_selection(selection: str) -> None:
     """Execute action based on tagged pattern selection."""
+    # Action commands call back into the wrapper through $PATTERN_SELECT. The
+    # tmux-pick script exports it; set it here for standalone `execute` runs.
+    wrapper = pathlib.Path(__file__).resolve().parent.parent / "bin" / "pattern_select"
+    os.environ.setdefault("PATTERN_SELECT", str(wrapper))
+
     config = load_config()
     result = get_action_for_selection(selection, config)
 
@@ -268,6 +274,28 @@ def main() -> None:
         "selection", help='Tab-delimited selection in format "value\\ttype"'
     )
 
+    # Multiplexer backend operations -- the only commands that know about
+    # tmux/Rex specifics. Action commands in config.toml call back into
+    # these (via $PATTERN_SELECT) instead of hardcoding a multiplexer.
+    mpx_parser = subparsers.add_parser(
+        "mpx", help="Multiplexer backend operations (tmux, rex, or none)"
+    )
+    mpx_subparsers = mpx_parser.add_subparsers(dest="mpx_command", required=True)
+    mpx_subparsers.add_parser("capture", help="Print the pane's screen and scrollback")
+    mpx_subparsers.add_parser("pane-path", help="Print the pane's working directory")
+    mpx_notify = mpx_subparsers.add_parser("notify", help="Show a one-line message")
+    mpx_notify.add_argument("message")
+    mpx_run_or_send = mpx_subparsers.add_parser(
+        "run-or-send",
+        help="Send to the pane if its foreground is an interactive shell, else open a new window",
+    )
+    mpx_run_or_send.add_argument("cmd")
+    mpx_open_window = mpx_subparsers.add_parser(
+        "open-window", help="Open a new window running a command"
+    )
+    mpx_open_window.add_argument("cwd")
+    mpx_open_window.add_argument("cmd")
+
     args = parser.parse_args()
 
     if args.command == "extract":
@@ -276,3 +304,21 @@ def main() -> None:
         execute_action_from_selection(args.selection)
     elif args.command == "value":
         extract_value_from_selection(args.selection)
+    elif args.command == "mpx":
+        from tmux_pick import multiplexer as mpx
+
+        backend = mpx.detect_backend()
+        try:
+            if args.mpx_command == "capture":
+                print(backend.capture(), end="")
+            elif args.mpx_command == "pane-path":
+                print(backend.pane_path())
+            elif args.mpx_command == "notify":
+                backend.notify(args.message)
+            elif args.mpx_command == "run-or-send":
+                backend.run_or_send(args.cmd)
+            elif args.mpx_command == "open-window":
+                backend.open_window(args.cwd, args.cmd)
+        except RuntimeError as e:
+            print(f"Error: {e}", file=sys.stderr)
+            sys.exit(1)

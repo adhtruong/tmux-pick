@@ -300,7 +300,7 @@ def test_file_pattern_line_numbers(
 ) -> None:
     """Test FILE pattern extracts paths with optional line numbers."""
     results = find_patterns_in_text(text, default_config)
-    file_results = [r for r in results if r.endswith("\tFILE")]
+    file_results = [r for r in results if r.endswith("\tfile")]
     values = [r.split("\t")[0] for r in file_results]
     assert values == expected_values
 
@@ -311,7 +311,7 @@ def test_file_validation_filters_nonexistent(tmp_path: pathlib.Path) -> None:
     results = find_patterns_in_text(
         "open /nonexistent/path/file.py here", config, str(tmp_path)
     )
-    file_results = [r for r in results if r.endswith("\tFILE")]
+    file_results = [r for r in results if r.endswith("\tfile")]
     assert file_results == []
 
 
@@ -321,7 +321,7 @@ def test_file_validation_passes_existent(tmp_path: pathlib.Path) -> None:
     _ = f.write_text("x = 1")
     config = load_bundled_config()
     results = find_patterns_in_text(f"open {f} here", config, str(tmp_path))
-    file_results = [r for r in results if r.endswith("\tFILE")]
+    file_results = [r for r in results if r.endswith("\tfile")]
     assert len(file_results) == 1
     assert file_results[0].split("\t")[0] == str(f)
 
@@ -334,7 +334,7 @@ def test_file_validation_relative_path(tmp_path: pathlib.Path) -> None:
     results = find_patterns_in_text(
         "see config.toml for details", config, str(tmp_path)
     )
-    file_results = [r for r in results if r.endswith("\tFILE")]
+    file_results = [r for r in results if r.endswith("\tfile")]
     assert any("config.toml" in r for r in file_results)
 
 
@@ -343,7 +343,7 @@ def test_file_validation_skipped_without_pane_path(default_config: Config) -> No
     results = find_patterns_in_text(
         "open /nonexistent/path/file.py here", default_config
     )
-    file_results = [r for r in results if r.endswith("\tFILE")]
+    file_results = [r for r in results if r.endswith("\tfile")]
     assert len(file_results) == 1
 
 

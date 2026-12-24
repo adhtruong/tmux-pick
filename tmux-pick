@@ -5,16 +5,12 @@ set -euo pipefail
 
 CURRENT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PATTERN_SELECT="$CURRENT_DIR/bin/pattern_select"
-
-# Cross-platform notification
-notify() {
-	local message="$1"
-	if [[ -n "${TMUX:-}" ]]; then
-		tmux display-message "$message"
-	else
-		echo "$message" >&2
-	fi
-}
+# Exported so action `command` templates in config.toml can call back into
+# the tool itself (`"$PATTERN_SELECT" mpx ...`) -- see tmux_pick/multiplexer.py,
+# the only module that knows about tmux/Rex specifics.
+export PATTERN_SELECT
+# Always this run's directory, never one inherited from an outer invocation.
+export PICK_CWD="$PWD"
 
 # Resolve config: env var → @pick-config tmux option → bundled default (Python fallback)
 if [[ -z "${PATTERN_CONFIG:-}" ]] && [[ -n "${TMUX:-}" ]]; then
@@ -32,22 +28,15 @@ command -v fzf &>/dev/null || {
 	exit 1
 }
 
-# Capture content and pane path
-if [[ -n "${TMUX:-}" ]]; then
-	content=$(tmux capture-pane -p -J -S -3000)
-	PANE_PATH=$(tmux display-message -p "#{pane_current_path}")
-	export PANE_PATH
-else
-	[[ -p /dev/stdin ]] || {
-		echo "Error: Must be run from tmux or with stdin" >&2
-		exit 1
-	}
-	content=$(cat)
-fi
+# Capture content and pane path -- backend-specific logic lives entirely in
+# tmux_pick/multiplexer.py, not here.
+content=$("$PATTERN_SELECT" mpx capture) || exit 1
+PANE_PATH=$("$PATTERN_SELECT" mpx pane-path) || exit 1
+export PANE_PATH
 
 patterns=$(printf '%s\n' "$content" | "$PATTERN_SELECT" extract) || exit 1
 if [[ -z "$patterns" ]]; then
-	notify "No patterns found"
+	"$PATTERN_SELECT" mpx notify "No patterns found"
 	exit 0
 fi
 
@@ -74,6 +63,10 @@ BEGIN {
 }')
 
 fzf_opts=(
+	# Overrides FZF_DEFAULT_OPTS's own --height=80% --margin=1, which would
+	# otherwise shrink again inside this already-sized popup (pick.tmux's
+	# display-popup -w 80% -h 80%), leaving a gap.
+	--height=100% --margin=0
 	--ansi
 	--prompt='Select pattern: '
 	--header='enter=execute  esc=cancel'
